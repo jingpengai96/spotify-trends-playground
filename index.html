@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spotify Trends Playground</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root { --green:#1DB954;--dark:#121212;--card:#181818;--card2:#242424;--muted:#A7A7A7;--border:#2a2a2a; }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--dark);color:#fff;font-family:'Segoe UI',system-ui,sans-serif;}
+
+    /* ── Animated Banner ── */
+    header {
+      position: relative;
+      overflow: hidden;
+      background: #0a0a0a;
+      padding: 36px 52px 32px;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    /* deep green base layer */
+    header::before {
+      content:'';
+      position:absolute;inset:0;
+      background: radial-gradient(ellipse 80% 160% at 20% 50%, #0d6630 0%, #062b16 45%, #0a0a0a 80%);
+      z-index:0;
+    }
+    /* sweeping shine */
+    header::after {
+      content:'';
+      position:absolute;inset:0;
+      background: linear-gradient(105deg,
+        transparent 30%,
+        rgba(29,185,84,.08) 45%,
+        rgba(255,255,255,.13) 50%,
+        rgba(29,185,84,.06) 55%,
+        transparent 70%);
+      background-size:200% 100%;
+      animation: shine 3.6s ease-in-out infinite;
+      z-index:1;
+    }
+    @keyframes shine {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    /* subtle noise grain */
+    .hdr-noise {
+      position:absolute;inset:0;z-index:2;
+      opacity:.03;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size:180px;
+    }
+    .hdr-inner {
+      position:relative;z-index:3;
+      display:flex;align-items:center;gap:22px;
+    }
+    /* Spotify logo circle */
+    .spotify-logo {
+      flex-shrink:0;
+      width:60px;height:60px;
+      background:var(--green);
+      border-radius:50%;
+      display:flex;align-items:center;justify-content:center;
+      box-shadow: 0 0 0 0 rgba(29,185,84,.5);
+      animation: logoPulse 3.6s ease-in-out infinite;
+    }
+    @keyframes logoPulse {
+      0%,100%{ box-shadow: 0 0 0 0 rgba(29,185,84,.5); }
+      50%    { box-shadow: 0 0 0 14px rgba(29,185,84,0); }
+    }
+    .spotify-logo svg { width:36px;height:36px; }
+    .hdr-text h1 {
+      font-size:2rem;font-weight:900;letter-spacing:-.6px;
+      background: linear-gradient(90deg, #fff 0%, #c8ffd9 60%, var(--green) 100%);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      background-clip:text;
+      animation: textShimmer 4s ease-in-out infinite alternate;
+    }
+    @keyframes textShimmer {
+      0%  { background-position: 0% 50%; }
+      100%{ background-position: 100% 50%; }
+    }
+    .hdr-text h1 { background-size:200%; }
+    .hdr-meta {
+      display:flex;gap:18px;align-items:center;margin-top:8px;flex-wrap:wrap;
+    }
+    .hdr-badge {
+      display:inline-flex;align-items:center;gap:5px;
+      padding:3px 10px;border-radius:999px;
+      background:rgba(29,185,84,.15);border:1px solid rgba(29,185,84,.3);
+      font-size:.72rem;color:rgba(255,255,255,.7);letter-spacing:.03em;
+    }
+    .hdr-badge .dot { width:6px;height:6px;border-radius:50%;background:var(--green); }
+
+    main{padding:28px 44px 80px;}
+
+    /* Stats */
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;}
+    .stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px 20px;}
+    .stat .lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);}
+    .stat .val{font-size:1.75rem;font-weight:800;color:var(--green);margin-top:5px;line-height:1;}
+    .stat .sub{font-size:.72rem;color:var(--muted);margin-top:3px;}
+
+    /* Controls */
+    .controls{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px 22px;display:flex;flex-wrap:wrap;gap:22px;align-items:flex-end;margin-bottom:22px;}
+    .ctrl-grp{display:flex;flex-direction:column;gap:8px;}
+    .ctrl-grp label{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);}
+    .pill-row{display:flex;flex-wrap:wrap;gap:6px;}
+    .pill{padding:5px 15px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:.78rem;transition:all .15s;}
+    .pill.on,.pill:hover{background:var(--green);color:#000;border-color:var(--green);font-weight:700;}
+    .year-ctrl{flex:1;min-width:260px;}
+    .yr-display{font-size:.82rem;color:var(--green);font-weight:700;}
+    .sliders{display:flex;gap:10px;align-items:center;margin-top:8px;}
+    .sliders span{font-size:.72rem;color:var(--muted);white-space:nowrap;}
+    input[type=range]{flex:1;accent-color:var(--green);cursor:pointer;height:4px;}
+
+    /* Charts grid */
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:28px;}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:22px 24px;}
+    .card.wide{grid-column:1/-1;}
+    .card h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px;}
+    .card h3 b{color:#fff;font-weight:700;}
+    .card-hint{font-size:.68rem;color:#555;margin-bottom:12px;}
+    .card-hint span{color:#888;}
+    .chart-box{position:relative;height:280px;}
+    .chart-box.tall{height:340px;}
+    .chart-box.med{height:300px;}
+    .feat-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;}
+    .fi{display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--muted);}
+    .fd{width:9px;height:9px;border-radius:50%;}
+    canvas{cursor:pointer;}
+
+    /* Section */
+    .section-hd{
+      font-size:1.05rem;font-weight:800;margin:0 0 4px;
+      display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    }
+    .section-hd em{color:var(--green);font-style:normal;}
+    .section-hd::after{content:'';flex:1;height:1px;background:var(--border);margin-left:10px;}
+    .section-sub{font-size:.75rem;color:var(--muted);margin-bottom:18px;}
+
+    /* Year browser */
+    .decade-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+    .dtab{padding:5px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:.78rem;font-weight:600;transition:all .15s;}
+    .dtab.on{background:var(--card2);color:#fff;border-color:#555;}
+    .year-scroll{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:20px;scrollbar-width:thin;scrollbar-color:#333 transparent;}
+    .year-scroll::-webkit-scrollbar{height:4px;}
+    .year-scroll::-webkit-scrollbar-thumb{background:#333;border-radius:2px;}
+    .ybtn{flex-shrink:0;padding:5px 13px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:.78rem;transition:all .15s;}
+    .ybtn.on{background:var(--green);color:#000;border-color:var(--green);font-weight:700;}
+
+    /* Song cards */
+    .song-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:28px;}
+    @media(max-width:1100px){.song-grid{grid-template-columns:repeat(3,1fr);}}
+    .song-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s,transform .15s;position:relative;}
+    .song-card:hover{border-color:#444;transform:translateY(-2px);}
+    .song-card.playing{border-color:var(--green);}
+    .rank{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:50%;background:var(--card2);color:var(--muted);font-size:.68rem;font-weight:800;display:flex;align-items:center;justify-content:center;}
+    .rank.gold{background:#C9A227;color:#000;}
+    .rank.silver{background:#8e9ba8;color:#000;}
+    .rank.bronze{background:#9C6B3C;color:#000;}
+    .song-name{font-size:.88rem;font-weight:700;line-height:1.3;padding-right:24px;}
+    .song-artist{font-size:.75rem;color:var(--muted);}
+    .song-meta{display:flex;gap:8px;align-items:center;margin-top:2px;}
+    .song-dur{font-size:.7rem;color:var(--muted);}
+    .pop-bar{flex:1;height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+    .pop-fill{height:100%;background:var(--green);border-radius:2px;transition:width .4s;}
+    .pop-val{font-size:.68rem;color:var(--green);font-weight:700;}
+    .play-btn{margin-top:auto;padding:8px;border-radius:8px;border:none;background:var(--card2);color:#fff;cursor:pointer;font-size:.78rem;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s;}
+    .play-btn:hover{background:#333;}
+    .play-btn.active{background:var(--green);color:#000;}
+
+    /* Artist cards */
+    .artist-hd{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:12px;}
+    .artist-hd b{color:#fff;}
+    .artist-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;}
+    @media(max-width:1100px){.artist-grid{grid-template-columns:repeat(3,1fr);}}
+    .artist-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:12px;}
+    .artist-rank{font-size:1.1rem;font-weight:800;color:var(--green);min-width:24px;}
+    .artist-info .name{font-size:.82rem;font-weight:700;}
+    .artist-info .cnt{font-size:.72rem;color:var(--muted);margin-top:2px;}
+
+    /* Now playing */
+    #now-playing{position:fixed;bottom:0;left:0;right:0;background:#0d0d0d;border-top:1px solid var(--border);padding:10px 44px;display:none;align-items:center;gap:20px;z-index:100;}
+    #now-playing.visible{display:flex;}
+    #np-info{flex:1;min-width:0;}
+    #np-name{font-size:.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #np-artist{font-size:.72rem;color:var(--muted);}
+    #np-stop{background:none;border:1px solid var(--border);color:var(--muted);padding:5px 14px;border-radius:999px;cursor:pointer;font-size:.75rem;transition:all .15s;}
+    #np-stop:hover{border-color:#fff;color:#fff;}
+    .np-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.2s ease-in-out infinite;}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.5;transform:scale(.8);}}
+    .loading-dots::after{content:'...';animation:dots 1s steps(3,end) infinite;}
+    @keyframes dots{0%{content:'.';}33%{content:'..';}66%{content:'...';}100%{content:'';}}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-noise"></div>
+  <div class="hdr-inner">
+    <!-- Spotify logo SVG -->
+    <div class="spotify-logo">
+      <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.493 17.307a.748.748 0 01-1.03.244c-2.822-1.724-6.374-2.114-10.56-1.16a.748.748 0 01-.333-1.458c4.58-1.047 8.512-.596 11.68 1.344a.748.748 0 01.243 1.03zm1.466-3.26a.936.936 0 01-1.287.308C14.9 12.452 11 11.378 6.3 12.72a.936.936 0 01-.478-1.81c5.2-1.374 9.568-.392 13.03 1.85a.936.936 0 01.307 1.287zm.126-3.395C15.656 8.32 10.64 8.16 7.14 9.2a1.122 1.122 0 01-.644-2.148C10.69 5.867 16.28 6.055 20.19 8.44a1.122 1.122 0 01-1.105 1.212z"/>
+      </svg>
+    </div>
+    <div class="hdr-text">
+      <h1>Spotify Trends Playground</h1>
+      <div class="hdr-meta">
+        <span class="hdr-badge"><span class="dot"></span>1990 – 2020</span>
+        <span class="hdr-badge"><span class="dot"></span>32,833 tracks</span>
+        <span class="hdr-badge"><span class="dot"></span>6 genres</span>
+        <span class="hdr-badge"><span class="dot"></span>Click bars &amp; slices to explore</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat"><div class="lbl">Total Tracks</div><div class="val">32,833</div><div class="sub">in dataset</div></div>
+    <div class="stat"><div class="lbl">Filtered Tracks</div><div class="val" id="s-filtered">—</div><div class="sub">matching selection</div></div>
+    <div class="stat"><div class="lbl">Peak Year</div><div class="val" id="s-peak">—</div><div class="sub">most releases</div></div>
+    <div class="stat"><div class="lbl">Selected Year</div><div class="val" id="s-sel">2019</div><div class="sub">click a bar to change</div></div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-grp">
+      <label>Genre Filter</label>
+      <div class="pill-row" id="genre-btns"></div>
+    </div>
+    <div class="ctrl-grp year-ctrl">
+      <label>Chart Year Range &nbsp;<span class="yr-display" id="yr-disp"></span></label>
+      <div class="sliders">
+        <span id="yr-lo"></span>
+        <input type="range" id="sl-start" />
+        <input type="range" id="sl-end" />
+        <span id="yr-hi"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Songs per year — full width, clickable -->
+    <div class="card wide">
+      <h3><b>Songs Released</b> per Year</h3>
+      <div class="card-hint">Click a bar to explore that year's top songs → <span>genre distribution updates too</span></div>
+      <div class="chart-box tall"><canvas id="c-count"></canvas></div>
+    </div>
+
+    <!-- Genre donut — clickable slices -->
+    <div class="card">
+      <h3><b>Genre</b> Distribution — <span id="genre-year-label" style="color:var(--green)">All Years</span></h3>
+      <div class="card-hint">Click a slice to filter the bar chart by genre</div>
+      <div class="chart-box med"><canvas id="c-genre"></canvas></div>
+    </div>
+
+    <!-- Audio features -->
+    <div class="card">
+      <h3>Audio Feature Trends — <b>Danceability · Energy · Valence · Acousticness</b></h3>
+      <div class="card-hint">&nbsp;</div>
+      <div class="chart-box med"><canvas id="c-feat"></canvas></div>
+      <div class="feat-legend">
+        <div class="fi"><div class="fd" style="background:#1DB954"></div>Danceability</div>
+        <div class="fi"><div class="fd" style="background:#F59B42"></div>Energy</div>
+        <div class="fi"><div class="fd" style="background:#B259E8"></div>Valence</div>
+        <div class="fi"><div class="fd" style="background:#3A9FDB"></div>Acousticness</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Top 5 Songs Section ─── -->
+  <div class="section-hd">🎶 Top 5 Songs of <em id="selected-year-label">2019</em></div>
+  <div class="section-sub">Click any bar in the chart above · or use the year browser below &nbsp;<span id="section-year-note" style="color:#555"></span></div>
+
+  <div class="decade-tabs" id="decade-tabs"></div>
+  <div class="year-scroll" id="year-scroll"></div>
+  <div class="song-grid" id="song-grid"></div>
+
+  <div class="artist-hd">🎤 Top Artists in <b id="artist-year-label">2019</b></div>
+  <div class="artist-grid" id="artist-grid"></div>
+</main>
+
+<div id="now-playing">
+  <div class="np-dot"></div>
+  <div id="np-info">
+    <div id="np-name">—</div>
+    <div id="np-artist">—</div>
+  </div>
+  <button id="np-stop" onclick="stopAudio()">■ Stop</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// EMBEDDED DATA
+// ══════════════════════════════════════════════════════════
+
+// Yearly aggregates (1990-2020)
+const YEARLY_ALL = [{"y":1967,"n":41,"pop":48.7,"dance":0.491,"energy":0.562,"val":0.58,"acous":0.338,"tempo":115.2},{"y":1968,"n":23,"pop":58.2,"dance":0.475,"energy":0.623,"val":0.611,"acous":0.227,"tempo":123.2},{"y":1969,"n":56,"pop":48.6,"dance":0.536,"energy":0.632,"val":0.622,"acous":0.237,"tempo":119.7},{"y":1970,"n":82,"pop":45.4,"dance":0.536,"energy":0.627,"val":0.63,"acous":0.253,"tempo":125.6},{"y":1971,"n":71,"pop":43.0,"dance":0.521,"energy":0.635,"val":0.526,"acous":0.328,"tempo":118.6},{"y":1972,"n":74,"pop":52.2,"dance":0.561,"energy":0.615,"val":0.673,"acous":0.283,"tempo":123.8},{"y":1973,"n":104,"pop":45.3,"dance":0.491,"energy":0.646,"val":0.592,"acous":0.244,"tempo":126.1},{"y":1974,"n":80,"pop":40.4,"dance":0.528,"energy":0.625,"val":0.627,"acous":0.3,"tempo":119.7},{"y":1975,"n":108,"pop":48.5,"dance":0.522,"energy":0.579,"val":0.572,"acous":0.286,"tempo":118.9},{"y":1976,"n":133,"pop":46.0,"dance":0.53,"energy":0.647,"val":0.597,"acous":0.204,"tempo":124.0},{"y":1977,"n":100,"pop":49.2,"dance":0.538,"energy":0.66,"val":0.585,"acous":0.21,"tempo":127.0},{"y":1978,"n":130,"pop":46.1,"dance":0.577,"energy":0.698,"val":0.646,"acous":0.157,"tempo":123.1},{"y":1979,"n":84,"pop":50.3,"dance":0.592,"energy":0.679,"val":0.659,"acous":0.168,"tempo":123.5},{"y":1980,"n":97,"pop":52.2,"dance":0.554,"energy":0.701,"val":0.625,"acous":0.167,"tempo":128.7},{"y":1981,"n":87,"pop":50.0,"dance":0.573,"energy":0.712,"val":0.672,"acous":0.156,"tempo":126.8},{"y":1982,"n":94,"pop":49.8,"dance":0.628,"energy":0.682,"val":0.63,"acous":0.16,"tempo":121.7},{"y":1983,"n":118,"pop":47.6,"dance":0.601,"energy":0.747,"val":0.628,"acous":0.124,"tempo":123.1},{"y":1984,"n":140,"pop":42.1,"dance":0.564,"energy":0.721,"val":0.607,"acous":0.164,"tempo":125.0},{"y":1985,"n":144,"pop":44.1,"dance":0.609,"energy":0.662,"val":0.613,"acous":0.222,"tempo":120.8},{"y":1986,"n":121,"pop":41.9,"dance":0.607,"energy":0.683,"val":0.643,"acous":0.158,"tempo":118.3},{"y":1987,"n":183,"pop":41.0,"dance":0.559,"energy":0.751,"val":0.586,"acous":0.123,"tempo":122.6},{"y":1988,"n":193,"pop":42.0,"dance":0.678,"energy":0.669,"val":0.644,"acous":0.116,"tempo":115.6},{"y":1989,"n":128,"pop":43.5,"dance":0.627,"energy":0.707,"val":0.622,"acous":0.134,"tempo":122.6},{"y":1990,"n":171,"pop":39.7,"dance":0.652,"energy":0.678,"val":0.611,"acous":0.13,"tempo":119.7},{"y":1991,"n":209,"pop":36.3,"dance":0.634,"energy":0.687,"val":0.592,"acous":0.104,"tempo":117.8},{"y":1992,"n":186,"pop":38.0,"dance":0.684,"energy":0.671,"val":0.639,"acous":0.133,"tempo":118.6},{"y":1993,"n":224,"pop":41.8,"dance":0.669,"energy":0.651,"val":0.589,"acous":0.146,"tempo":113.1},{"y":1994,"n":237,"pop":42.4,"dance":0.668,"energy":0.65,"val":0.572,"acous":0.133,"tempo":115.2},{"y":1995,"n":219,"pop":41.1,"dance":0.668,"energy":0.642,"val":0.589,"acous":0.182,"tempo":111.4},{"y":1996,"n":250,"pop":41.4,"dance":0.711,"energy":0.646,"val":0.626,"acous":0.141,"tempo":112.1},{"y":1997,"n":253,"pop":41.5,"dance":0.64,"energy":0.638,"val":0.545,"acous":0.155,"tempo":116.6},{"y":1998,"n":283,"pop":35.2,"dance":0.693,"energy":0.68,"val":0.615,"acous":0.147,"tempo":114.2},{"y":1999,"n":278,"pop":41.8,"dance":0.672,"energy":0.707,"val":0.616,"acous":0.148,"tempo":116.0},{"y":2000,"n":250,"pop":35.3,"dance":0.673,"energy":0.689,"val":0.622,"acous":0.153,"tempo":118.0},{"y":2001,"n":312,"pop":37.6,"dance":0.648,"energy":0.716,"val":0.599,"acous":0.133,"tempo":118.3},{"y":2002,"n":259,"pop":41.0,"dance":0.656,"energy":0.682,"val":0.573,"acous":0.178,"tempo":114.5},{"y":2003,"n":353,"pop":37.4,"dance":0.67,"energy":0.703,"val":0.625,"acous":0.182,"tempo":113.0},{"y":2004,"n":385,"pop":37.8,"dance":0.661,"energy":0.704,"val":0.595,"acous":0.158,"tempo":116.9},{"y":2005,"n":508,"pop":31.4,"dance":0.633,"energy":0.714,"val":0.587,"acous":0.155,"tempo":120.9},{"y":2006,"n":445,"pop":35.8,"dance":0.643,"energy":0.71,"val":0.588,"acous":0.183,"tempo":120.1},{"y":2007,"n":470,"pop":33.4,"dance":0.656,"energy":0.724,"val":0.61,"acous":0.174,"tempo":118.2},{"y":2008,"n":622,"pop":27.3,"dance":0.627,"energy":0.72,"val":0.61,"acous":0.152,"tempo":125.5},{"y":2009,"n":473,"pop":29.0,"dance":0.646,"energy":0.751,"val":0.594,"acous":0.151,"tempo":121.0},{"y":2010,"n":615,"pop":35.5,"dance":0.633,"energy":0.743,"val":0.604,"acous":0.146,"tempo":122.0},{"y":2011,"n":604,"pop":37.6,"dance":0.625,"energy":0.722,"val":0.541,"acous":0.163,"tempo":121.4},{"y":2012,"n":786,"pop":39.0,"dance":0.634,"energy":0.732,"val":0.524,"acous":0.145,"tempo":120.6},{"y":2013,"n":956,"pop":31.6,"dance":0.634,"energy":0.749,"val":0.471,"acous":0.12,"tempo":123.1},{"y":2014,"n":1524,"pop":30.0,"dance":0.629,"energy":0.76,"val":0.445,"acous":0.115,"tempo":123.7},{"y":2015,"n":1779,"pop":35.9,"dance":0.651,"energy":0.714,"val":0.458,"acous":0.158,"tempo":120.6},{"y":2016,"n":2127,"pop":38.4,"dance":0.65,"energy":0.696,"val":0.452,"acous":0.171,"tempo":120.2},{"y":2017,"n":2430,"pop":41.7,"dance":0.663,"energy":0.683,"val":0.462,"acous":0.193,"tempo":120.3},{"y":2018,"n":3312,"pop":45.9,"dance":0.679,"energy":0.675,"val":0.463,"acous":0.21,"tempo":120.1},{"y":2019,"n":9081,"pop":51.4,"dance":0.677,"energy":0.697,"val":0.482,"acous":0.19,"tempo":122.3},{"y":2020,"n":785,"pop":46.5,"dance":0.672,"energy":0.67,"val":0.469,"acous":0.208,"tempo":122.6}];
+const YEARLY = YEARLY_ALL.filter(r => r.y >= 1990 && r.y <= 2020);
+
+// Per-year: top artists + genre breakdown
+const PER_YEAR_ARTISTS = {"2019":[{"a":"Ed Sheeran","n":42},{"a":"The Chainsmokers","n":39},{"a":"Dimitri Vegas & Like Mike","n":36},{"a":"Martin Garrix","n":36},{"a":"Post Malone","n":32}],"2018":[{"a":"Bad Bunny","n":40},{"a":"Martin Garrix","n":27},{"a":"Post Malone","n":21},{"a":"Rob Stepwart","n":20},{"a":"Kygo","n":19}],"2017":[{"a":"Martin Garrix","n":25},{"a":"Kygo","n":23},{"a":"Future","n":18},{"a":"Sam Feldt","n":17},{"a":"Kendrick Lamar","n":17}],"2016":[{"a":"The Chainsmokers","n":42},{"a":"Anderson .Paak","n":28},{"a":"Martin Garrix","n":28},{"a":"Drake","n":26},{"a":"DJ Snake","n":22}],"2015":[{"a":"Major Lazer","n":24},{"a":"The Weeknd","n":20},{"a":"Maroon 5","n":15},{"a":"Hardwell","n":14},{"a":"Drake","n":14}],"2014":[{"a":"Afrojack","n":24},{"a":"Calvin Harris","n":19},{"a":"David Guetta","n":19},{"a":"Coldplay","n":18},{"a":"Martin Garrix","n":17}],"2013":[{"a":"Avicii","n":17},{"a":"Martin Garrix","n":14},{"a":"Dimitri Vegas & Like Mike","n":10},{"a":"Major Lazer","n":10},{"a":"Five Finger Death Punch","n":10}],"2012":[{"a":"David Guetta","n":17},{"a":"Rick Ross","n":15},{"a":"Zedd","n":15},{"a":"Calvin Harris","n":14},{"a":"Maroon 5","n":13}],"2011":[{"a":"N1NT3ND0","n":10},{"a":"David Guetta","n":10},{"a":"Aerosmith","n":10},{"a":"Jessie J","n":9},{"a":"Deitrick Haddon","n":9}],"2010":[{"a":"Don Omar","n":21},{"a":"CASIOPEA","n":20},{"a":"Bon Jovi","n":14},{"a":"Bruno Mars","n":11},{"a":"Rihanna","n":10}],"2009":[{"a":"Don Omar","n":9},{"a":"Lady Gaga","n":9},{"a":"The Who","n":8},{"a":"Wisin & Yandel","n":8},{"a":"Jay Sean","n":7}],"2008":[{"a":"Ballin Entertainment","n":42},{"a":"Lynyrd Skynyrd","n":19},{"a":"You Me At Six","n":13},{"a":"D'Angelo","n":12},{"a":"Kings of Leon","n":11}],"2007":[{"a":"Wisin & Yandel","n":13},{"a":"The Notorious B.I.G.","n":8},{"a":"Ñejo & Dalmata","n":7},{"a":"Zion","n":6},{"a":"MGMT","n":6}],"2006":[{"a":"Don Omar","n":13},{"a":"Javiera Mena","n":9},{"a":"Ne-Yo","n":6},{"a":"John Legend","n":6},{"a":"Rick Ross","n":6}],"2005":[{"a":"Miguel Rios","n":29},{"a":"50 Cent","n":17},{"a":"The Game","n":12},{"a":"Eminem","n":9},{"a":"Wisin & Yandel","n":9}],"2004":[{"a":"Cartel De Santa","n":11},{"a":"Usher","n":9},{"a":"Daddy Yankee","n":9},{"a":"Don Omar","n":9},{"a":"Guns N' Roses","n":9}],"2003":[{"a":"50 Cent","n":25},{"a":"G-Unit","n":9},{"a":"Linkin Park","n":9},{"a":"Chingy","n":6},{"a":"T.I.","n":6}],"2002":[{"a":"India.Arie","n":8},{"a":"Guy","n":8},{"a":"Cam'ron","n":7},{"a":"Sean Paul","n":6},{"a":"Nelly","n":6}],"2001":[{"a":"Ja Rule","n":8},{"a":"Morbo","n":8},{"a":"Daft Punk","n":8},{"a":"Journey","n":8},{"a":"Paul McCartney","n":7}],"2000":[{"a":"Musiq Soulchild","n":9},{"a":"Erykah Badu","n":8},{"a":"OutKast","n":8},{"a":"Tom Petty and the Heartbreakers","n":7},{"a":"Carl Thomas","n":7}],"1999":[{"a":"Dr. Dre","n":20},{"a":"Cypress Hill","n":17},{"a":"Ginuwine","n":8},{"a":"Control Machete","n":7},{"a":"blink-182","n":6}],"1998":[{"a":"2Pac","n":20},{"a":"Ms. Lauryn Hill","n":14},{"a":"OutKast","n":8},{"a":"Juvenile","n":8},{"a":"Junko Ohashi","n":8}],"1997":[{"a":"Soda Stereo","n":22},{"a":"Erykah Badu","n":15},{"a":"The Notorious B.I.G.","n":12},{"a":"Master P","n":6},{"a":"Foo Fighters","n":5}],"1996":[{"a":"2Pac","n":21},{"a":"Westside Connection","n":10},{"a":"Maxwell","n":10},{"a":"OutKast","n":9},{"a":"UGK","n":6}],"1995":[{"a":"D'Angelo","n":11},{"a":"Big L","n":6},{"a":"Coolio","n":6},{"a":"Radiohead","n":6},{"a":"Mobb Deep","n":5}],"1994":[{"a":"The Notorious B.I.G.","n":23},{"a":"The Cranberries","n":15},{"a":"Aaliyah","n":12},{"a":"Nas","n":10},{"a":"Blackstreet","n":9}],"1993":[{"a":"Wu-Tang Clan","n":17},{"a":"Snoop Dogg","n":15},{"a":"The Cranberries","n":8},{"a":"Gloria Estefan","n":8},{"a":"Geto Boys","n":8}],"1992":[{"a":"Pete Rock & C.L. Smooth","n":13},{"a":"SWV","n":12},{"a":"Bobby Brown","n":9},{"a":"Mary J. Blige","n":8},{"a":"TLC","n":7}],"1991":[{"a":"Guns N' Roses","n":18},{"a":"Metallica","n":10},{"a":"Color Me Badd","n":10},{"a":"Michael Jackson","n":8},{"a":"Jodeci","n":8}],"1990":[{"a":"Ralph Tresvant","n":8},{"a":"Guy","n":8},{"a":"Johnny Gill","n":7},{"a":"Hi-Five","n":6},{"a":"Gloria Estefan","n":5}],"2020":[{"a":"Selena Gomez","n":15},{"a":"Mac Miller","n":9},{"a":"Halsey","n":8},{"a":"Future","n":7},{"a":"Justin Bieber","n":7}]};
+
+const PER_YEAR_GENRES = {"2019":[{"g":"edm","n":2321},{"g":"latin","n":1879},{"g":"rap","n":1824},{"g":"pop","n":1373},{"g":"r&b","n":1107},{"g":"rock","n":577}],"2018":[{"g":"edm","n":755},{"g":"rap","n":705},{"g":"pop","n":704},{"g":"latin","n":567},{"g":"r&b","n":452},{"g":"rock","n":129}],"2017":[{"g":"pop","n":505},{"g":"edm","n":486},{"g":"r&b","n":464},{"g":"rap","n":463},{"g":"latin","n":396},{"g":"rock","n":116}],"2016":[{"g":"pop","n":531},{"g":"edm","n":498},{"g":"latin","n":375},{"g":"r&b","n":351},{"g":"rap","n":295},{"g":"rock","n":77}],"2015":[{"g":"pop","n":479},{"g":"edm","n":462},{"g":"latin","n":277},{"g":"r&b","n":247},{"g":"rap","n":235},{"g":"rock","n":79}],"2014":[{"g":"edm","n":564},{"g":"pop","n":316},{"g":"r&b","n":199},{"g":"rap","n":175},{"g":"latin","n":165},{"g":"rock","n":105}],"2013":[{"g":"edm","n":313},{"g":"pop","n":227},{"g":"latin","n":123},{"g":"r&b","n":116},{"g":"rap","n":93},{"g":"rock","n":84}],"2012":[{"g":"pop","n":176},{"g":"edm","n":170},{"g":"latin","n":133},{"g":"r&b","n":127},{"g":"rap","n":117},{"g":"rock","n":63}],"2011":[{"g":"pop","n":144},{"g":"r&b","n":125},{"g":"rock","n":97},{"g":"latin","n":84},{"g":"rap","n":80},{"g":"edm","n":74}],"2010":[{"g":"pop","n":173},{"g":"latin","n":126},{"g":"rock","n":120},{"g":"r&b","n":85},{"g":"rap","n":74},{"g":"edm","n":37}],"2009":[{"g":"latin","n":118},{"g":"pop","n":95},{"g":"rock","n":88},{"g":"r&b","n":69},{"g":"rap","n":58},{"g":"edm","n":45}],"2008":[{"g":"rock","n":142},{"g":"r&b","n":131},{"g":"latin","n":119},{"g":"pop","n":112},{"g":"rap","n":75},{"g":"edm","n":43}],"2007":[{"g":"rock","n":115},{"g":"latin","n":101},{"g":"rap","n":88},{"g":"r&b","n":87},{"g":"pop","n":50},{"g":"edm","n":29}],"2006":[{"g":"rap","n":101},{"g":"rock","n":101},{"g":"latin","n":92},{"g":"r&b","n":85},{"g":"pop","n":50},{"g":"edm","n":16}],"2005":[{"g":"rock","n":176},{"g":"rap","n":126},{"g":"r&b","n":107},{"g":"latin","n":69},{"g":"pop","n":22},{"g":"edm","n":8}],"2004":[{"g":"rock","n":99},{"g":"r&b","n":93},{"g":"rap","n":90},{"g":"latin","n":76},{"g":"pop","n":24},{"g":"edm","n":3}],"2003":[{"g":"r&b","n":103},{"g":"rap","n":98},{"g":"rock","n":72},{"g":"latin","n":47},{"g":"pop","n":28},{"g":"edm","n":5}],"2002":[{"g":"r&b","n":100},{"g":"rock","n":59},{"g":"rap","n":54},{"g":"pop","n":23},{"g":"latin","n":19},{"g":"edm","n":4}],"2001":[{"g":"r&b","n":97},{"g":"rock","n":94},{"g":"rap","n":59},{"g":"pop","n":33},{"g":"latin","n":26},{"g":"edm","n":3}],"2000":[{"g":"r&b","n":101},{"g":"rock","n":68},{"g":"rap","n":54},{"g":"latin","n":14},{"g":"pop","n":9},{"g":"edm","n":4}],"1999":[{"g":"rap","n":89},{"g":"r&b","n":75},{"g":"rock","n":67},{"g":"latin","n":26},{"g":"pop","n":18},{"g":"edm","n":3}],"1998":[{"g":"rap","n":111},{"g":"rock","n":72},{"g":"r&b","n":65},{"g":"latin","n":21},{"g":"pop","n":13},{"g":"edm","n":1}],"1997":[{"g":"r&b","n":89},{"g":"rock","n":80},{"g":"rap","n":49},{"g":"latin","n":23},{"g":"pop","n":12}],"1996":[{"g":"rap","n":95},{"g":"r&b","n":89},{"g":"rock","n":35},{"g":"pop","n":17},{"g":"latin","n":13},{"g":"edm","n":1}],"1995":[{"g":"rap","n":75},{"g":"r&b","n":64},{"g":"rock","n":48},{"g":"latin","n":18},{"g":"pop","n":13},{"g":"edm","n":1}],"1994":[{"g":"rap","n":80},{"g":"r&b","n":72},{"g":"rock","n":58},{"g":"pop","n":15},{"g":"latin","n":11},{"g":"edm","n":1}],"1993":[{"g":"r&b","n":80},{"g":"rap","n":72},{"g":"rock","n":51},{"g":"latin","n":13},{"g":"pop","n":7},{"g":"edm","n":1}],"1992":[{"g":"r&b","n":97},{"g":"rap","n":41},{"g":"rock","n":39},{"g":"pop","n":6},{"g":"latin","n":3}],"1991":[{"g":"r&b","n":84},{"g":"rock","n":80},{"g":"rap","n":25},{"g":"latin","n":12},{"g":"pop","n":7},{"g":"edm","n":1}],"1990":[{"g":"r&b","n":77},{"g":"rock","n":46},{"g":"latin","n":17},{"g":"pop","n":16},{"g":"rap","n":14},{"g":"edm","n":1}],"2020":[{"g":"edm","n":184},{"g":"pop","n":170},{"g":"rap","n":159},{"g":"latin","n":131},{"g":"r&b","n":93},{"g":"rock","n":48}]};
+
+const TOP5 = {"1990":[{"n":"Thunderstruck","a":"AC/DC","p":81,"d":292880},{"n":"Wind Of Change","a":"Scorpions","p":77,"d":312360},{"n":"More Than Words","a":"Extreme","p":75,"d":334040},{"n":"This Christmas","a":"Donny Hathaway","p":75,"d":231173},{"n":"Abr\u00e1zame Muy Fuerte","a":"Juan Gabriel","p":72,"d":239427}],"1991":[{"n":"Smells Like Teen Spirit","a":"Nirvana","p":81,"d":301920},{"n":"Under the Bridge","a":"Red Hot Chili Peppers","p":81,"d":264307},{"n":"Losing My Religion","a":"R.E.M.","p":81,"d":268427},{"n":"Enter Sandman","a":"Metallica","p":79,"d":331267},{"n":"One","a":"U2","p":77,"d":276187}],"1992":[{"n":"Killing In The Name","a":"Rage Against The Machine","p":78,"d":313573},{"n":"Friday I'm In Love","a":"The Cure","p":75,"d":215160},{"n":"It Was A Good Day","a":"Ice Cube","p":74,"d":260000},{"n":"Jump Around","a":"House Of Pain","p":74,"d":214947},{"n":"Everybody Hurts","a":"R.E.M.","p":73,"d":320267}],"1993":[{"n":"Creep","a":"Radiohead","p":82,"d":238640},{"n":"Linger","a":"The Cranberries","p":75,"d":274707},{"n":"Heart-Shaped Box","a":"Nirvana","p":74,"d":281160},{"n":"Gin And Juice (feat. Dat Nigga Daz)","a":"Snoop Dogg","p":72,"d":211493},{"n":"Are You Gonna Go My Way","a":"Lenny Kravitz","p":72,"d":211933}],"1994":[{"n":"All I Want for Christmas Is You","a":"Mariah Carey","p":90,"d":241107},{"n":"Zombie","a":"The Cranberries","p":80,"d":306427},{"n":"Basket Case","a":"Green Day","p":79,"d":181533},{"n":"Juicy - 2005 Remaster","a":"The Notorious B.I.G.","p":76,"d":302693},{"n":"When I Come Around","a":"Green Day","p":75,"d":178000}],"1995":[{"n":"Gangsta's Paradise","a":"Coolio","p":80,"d":240693},{"n":"Wonderwall - Remastered","a":"Oasis","p":79,"d":258773},{"n":"1979 - Remastered 2012","a":"The Smashing Pumpkins","p":74,"d":266200},{"n":"Shook Ones, Pt. II","a":"Mobb Deep","p":73,"d":325507},{"n":"Don't Speak","a":"No Doubt","p":73,"d":263000}],"1996":[{"n":"Wannabe","a":"Spice Girls","p":79,"d":173027},{"n":"Ambitionz Az A Ridah","a":"2Pac","p":77,"d":278387},{"n":"No Diggity","a":"Blackstreet","p":76,"d":304600},{"n":"All Eyez On Me","a":"2Pac","p":75,"d":307773},{"n":"Killing Me Softly With His Song","a":"Fugees","p":74,"d":298773}],"1997":[{"n":"Bitter Sweet Symphony","a":"The Verve","p":78,"d":357267},{"n":"Everlong","a":"Foo Fighters","p":77,"d":250547},{"n":"Good Riddance (Time of Your Life)","a":"Green Day","p":75,"d":153467},{"n":"Hypnotize - 2014 Remaster","a":"The Notorious B.I.G.","p":75,"d":229827},{"n":"Karma Police","a":"Radiohead","p":74,"d":264067}],"1998":[{"n":"Iris","a":"The Goo Goo Dolls","p":77,"d":289533},{"n":"Believe","a":"Cher","p":76,"d":239027},{"n":"The Kids Aren't Alright","a":"The Offspring","p":76,"d":180160},{"n":"I Don't Want to Miss a Thing - From \"Armageddon\" Soundtrack","a":"Aerosmith","p":75,"d":298760},{"n":"Careless Whisper","a":"George Michael","p":75,"d":300107}],"1999":[{"n":"Californication","a":"Red Hot Chili Peppers","p":81,"d":329733},{"n":"No Scrubs","a":"TLC","p":79,"d":214400},{"n":"All Star","a":"Smash Mouth","p":79,"d":200373},{"n":"All The Small Things","a":"blink-182","p":78,"d":167067},{"n":"Otherside","a":"Red Hot Chili Peppers","p":78,"d":255373}],"2000":[{"n":"In the End","a":"Linkin Park","p":83,"d":216880},{"n":"Yellow","a":"Coldplay","p":81,"d":266773},{"n":"The Real Slim Shady","a":"Eminem","p":80,"d":284200},{"n":"Ms. Jackson","a":"OutKast","p":77,"d":270507},{"n":"Kryptonite","a":"3 Doors Down","p":77,"d":233933}],"2001":[{"n":"Chop Suey!","a":"System Of A Down","p":80,"d":210240},{"n":"Last Resort","a":"Papa Roach","p":79,"d":199907},{"n":"Toxicity","a":"System Of A Down","p":78,"d":218933},{"n":"How You Remind Me","a":"Nickelback","p":78,"d":223840},{"n":"Drops of Jupiter","a":"Train","p":77,"d":259933}],"2002":[{"n":"'Till I Collapse","a":"Eminem","p":83,"d":297787},{"n":"The Scientist","a":"Coldplay","p":83,"d":309600},{"n":"She Will Be Loved - Radio Mix","a":"Maroon 5","p":80,"d":259453},{"n":"Can't Stop","a":"Red Hot Chili Peppers","p":80,"d":269000},{"n":"Complicated","a":"Avril Lavigne","p":77,"d":244507}],"2003":[{"n":"Numb","a":"Linkin Park","p":81,"d":185587},{"n":"Seven Nation Army","a":"The White Stripes","p":78,"d":231920},{"n":"Hey Ya!","a":"OutKast","p":78,"d":235213},{"n":"Toxic","a":"Britney Spears","p":78,"d":198800},{"n":"If I Ain't Got You","a":"Alicia Keys","p":78,"d":228707}],"2004":[{"n":"Yeah! (feat. Lil Jon & Ludacris)","a":"Usher","p":79,"d":250373},{"n":"American Idiot","a":"Green Day","p":78,"d":176346},{"n":"Mr. Brightside","a":"The Killers","p":77,"d":222107},{"n":"My Boo","a":"Usher","p":77,"d":223440},{"n":"Somewhere Only We Know","a":"Keane","p":77,"d":237147}],"2005":[{"n":"Fix You","a":"Coldplay","p":81,"d":295533},{"n":"Feel Good Inc.","a":"Gorillaz","p":80,"d":222640},{"n":"Hips Don't Lie (feat. Wyclef Jean)","a":"Shakira","p":80,"d":218093},{"n":"Hey There Delilah","a":"Plain White T's","p":80,"d":232533},{"n":"Lose Yourself - From \"8 Mile\" Soundtrack","a":"Eminem","p":77,"d":326467}],"2006":[{"n":"Snow (Hey Oh)","a":"Red Hot Chili Peppers","p":79,"d":334667},{"n":"Welcome to the Black Parade","a":"My Chemical Romance","p":78,"d":311107},{"n":"So Sick","a":"Ne-Yo","p":77,"d":207187},{"n":"Chasing Cars","a":"Snow Patrol","p":77,"d":267933},{"n":"Teenagers","a":"My Chemical Romance","p":77,"d":161920}],"2007":[{"n":"No One","a":"Alicia Keys","p":79,"d":253813},{"n":"Bleeding Love","a":"Leona Lewis","p":77,"d":262467},{"n":"Electric Feel","a":"MGMT","p":77,"d":229640},{"n":"Beautiful Girls","a":"Sean Kingston","p":77,"d":225373},{"n":"The Pretender","a":"Foo Fighters","p":76,"d":269373}],"2008":[{"n":"I'm Yours","a":"Jason Mraz","p":82,"d":242187},{"n":"Umbrella","a":"Rihanna","p":80,"d":275987},{"n":"Sex on Fire","a":"Kings of Leon","p":79,"d":203347},{"n":"Low (feat. T-Pain)","a":"Flo Rida","p":79,"d":231400},{"n":"Viva La Vida","a":"Coldplay","p":78,"d":242373}],"2009":[{"n":"Fireflies","a":"Owl City","p":78,"d":228347},{"n":"Party In The U.S.A.","a":"Miley Cyrus","p":78,"d":202067},{"n":"Bad Romance","a":"Lady Gaga","p":78,"d":294573},{"n":"Down","a":"Jay Sean","p":76,"d":212107},{"n":"Secrets","a":"OneRepublic","p":76,"d":224693}],"2010":[{"n":"Hey, Soul Sister","a":"Train","p":82,"d":216773},{"n":"Love The Way You Lie","a":"Eminem","p":82,"d":263373},{"n":"TiK ToK","a":"Kesha","p":80,"d":199693},{"n":"Just the Way You Are","a":"Bruno Mars","p":80,"d":220733},{"n":"DJ Got Us Fallin' In Love (feat. Pitbull)","a":"Usher","p":78,"d":220800}],"2011":[{"n":"Mistletoe","a":"Justin Bieber","p":84,"d":182947},{"n":"Pumped Up Kicks","a":"Foster The People","p":83,"d":239600},{"n":"A Thousand Years","a":"Christina Perri","p":79,"d":285120},{"n":"Give Me Everything","a":"Pitbull","p":79,"d":252307},{"n":"Someone Like You","a":"Adele","p":79,"d":285240}],"2012":[{"n":"Can't Hold Us - feat. Ray Dalton","a":"Macklemore & Ryan Lewis","p":83,"d":258343},{"n":"When I Was Your Man","a":"Bruno Mars","p":82,"d":213827},{"n":"Just Give Me a Reason (feat. Nate Ruess)","a":"P!nk","p":80,"d":242733},{"n":"Titanium (feat. Sia)","a":"David Guetta","p":79,"d":245040},{"n":"Payphone","a":"Maroon 5","p":78,"d":231173}],"2013":[{"n":"All of Me","a":"John Legend","p":85,"d":269560},{"n":"Wake Me Up","a":"Avicii","p":84,"d":247427},{"n":"Do I Wanna Know?","a":"Arctic Monkeys","p":82,"d":272394},{"n":"Sweater Weather","a":"The Neighbourhood","p":81,"d":240400},{"n":"Story of My Life","a":"One Direction","p":80,"d":245493}],"2014":[{"n":"Photograph","a":"Ed Sheeran","p":84,"d":258987},{"n":"Dancin (feat. Luvli) - Krono Remix","a":"Aaron Smith","p":84,"d":198053},{"n":"Thinking out Loud","a":"Ed Sheeran","p":83,"d":281560},{"n":"Shut Up and Dance","a":"WALK THE MOON","p":82,"d":199080},{"n":"No Role Modelz","a":"J. Cole","p":82,"d":292987}],"2015":[{"n":"The Less I Know The Better","a":"Tame Impala","p":85,"d":216320},{"n":"The Hills","a":"The Weeknd","p":83,"d":242253},{"n":"Love Yourself","a":"Justin Bieber","p":83,"d":233720},{"n":"Stressed Out","a":"Twenty One Pilots","p":83,"d":202333},{"n":"Uptown Funk","a":"Mark Ronson","p":82,"d":269667}],"2016":[{"n":"goosebumps","a":"Travis Scott","p":86,"d":243837},{"n":"Closer (feat. Halsey)","a":"The Chainsmokers","p":85,"d":244960},{"n":"Say You Won't Let Go","a":"James Arthur","p":85,"d":211467},{"n":"Starboy","a":"The Weeknd","p":84,"d":230453},{"n":"Congratulations","a":"Post Malone","p":84,"d":220293}],"2017":[{"n":"Believer","a":"Imagine Dragons","p":88,"d":204347},{"n":"Jocelyn Flores","a":"XXXTENTACION","p":86,"d":119133},{"n":"Shape of You","a":"Ed Sheeran","p":86,"d":233713},{"n":"Perfect","a":"Ed Sheeran","p":86,"d":263400},{"n":"Thunder","a":"Imagine Dragons","p":85,"d":187147}],"2018":[{"n":"Falling","a":"Trevor Daniel","p":97,"d":159382},{"n":"Lucid Dreams","a":"Juice WRLD","p":92,"d":239836},{"n":"Happier","a":"Marshmello","p":89,"d":214290},{"n":"lovely (with Khalid)","a":"Billie Eilish","p":89,"d":200186},{"n":"Shallow","a":"Lady Gaga","p":88,"d":215733}],"2019":[{"n":"Dance Monkey","a":"Tones and I","p":100,"d":209438},{"n":"ROXANNE","a":"Arizona Zervas","p":99,"d":163636},{"n":"Circles","a":"Post Malone","p":98,"d":215280},{"n":"Tusa","a":"KAROL G","p":98,"d":200960},{"n":"The Box","a":"Roddy Ricch","p":98,"d":196653}],"2020":[{"n":"Yummy","a":"Justin Bieber","p":95,"d":210427},{"n":"Life Is Good (feat. Drake)","a":"Future","p":93,"d":237735},{"n":"Rare","a":"Selena Gomez","p":88,"d":220590},{"n":"Good News","a":"Mac Miller","p":87,"d":342040},{"n":"You should be sad","a":"Halsey","p":86,"d":205473}]};
+
+const GENRE_COLORS = {edm:'#1DB954',rap:'#F59B42',pop:'#E8538C','r&b':'#3A9FDB',latin:'#B259E8',rock:'#E85353'};
+const GENRES = Object.keys(GENRE_COLORS);
+
+// ══════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════
+let selectedYear = 2019;
+let activeGenre  = 'all';
+let yearStart    = 1990;
+let yearEnd      = 2020;
+const charts     = {};
+const previewCache = {};
+let currentAudio = null, currentBtn = null;
+
+// ══════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════
+function fmtDur(ms){const s=Math.round(ms/1000),m=Math.floor(s/60);return`${m}:${String(s%60).padStart(2,'0')}`;}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function esc2(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+
+const GRID='#2a2a2a', TICK='#777';
+
+function mk(id, type, data, options) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), { type, data, options });
+}
+
+// ══════════════════════════════════════════════════════════
+// GENRE PILLS
+// ══════════════════════════════════════════════════════════
+function initGenres() {
+  const w = document.getElementById('genre-btns');
+  ['all', ...GENRES].forEach(g => {
+    const b = document.createElement('button');
+    b.className = 'pill' + (g==='all' ? ' on' : '');
+    b.textContent = g === 'all' ? 'All' : g.toUpperCase();
+    b.dataset.genre = g;
+    b.addEventListener('click', () => setActiveGenre(g));
+    w.appendChild(b);
+  });
+}
+
+function setActiveGenre(g) {
+  activeGenre = g;
+  document.querySelectorAll('.pill').forEach(p => p.classList.toggle('on', p.dataset.genre === g));
+  renderBarChart();
+}
+
+// ══════════════════════════════════════════════════════════
+// YEAR SLIDERS
+// ══════════════════════════════════════════════════════════
+function initSliders() {
+  const ss = document.getElementById('sl-start'), se = document.getElementById('sl-end');
+  ss.min = se.min = 1990; ss.max = se.max = 2020;
+  ss.value = 1990; se.value = 2020;
+  document.getElementById('yr-lo').textContent = 1990;
+  document.getElementById('yr-hi').textContent = 2020;
+  const upd = () => {
+    yearStart = Math.min(+ss.value, +se.value);
+    yearEnd   = Math.max(+ss.value, +se.value);
+    document.getElementById('yr-disp').textContent = `${yearStart} – ${yearEnd}`;
+    renderBarChart();
+    renderFeatureChart();
+  };
+  ss.addEventListener('input', upd); se.addEventListener('input', upd); upd();
+}
+
+// ══════════════════════════════════════════════════════════
+// BAR CHART — Songs per year (clickable)
+// ══════════════════════════════════════════════════════════
+function getBarData() {
+  return YEARLY.filter(r => r.y >= yearStart && r.y <= yearEnd).map(r => {
+    if (activeGenre === 'all') return { y: r.y, n: r.n };
+    const gArr = PER_YEAR_GENRES[r.y] || [];
+    const found = gArr.find(g => g.g === activeGenre);
+    return { y: r.y, n: found ? found.n : 0 };
+  });
+}
+
+function barColors(rows) {
+  const maxN = Math.max(...rows.map(r => r.n), 1);
+  return rows.map(r => r.y === selectedYear
+    ? '#1DB954'
+    : `rgba(29,185,84,${0.2 + 0.5 * r.n / maxN})`
+  );
+}
+
+function renderBarChart() {
+  const rows  = getBarData();
+  const labels = rows.map(r => r.y);
+  const total  = rows.reduce((s, r) => s + r.n, 0);
+  const peak   = rows.reduce((a, b) => a.n >= b.n ? a : b, rows[0] || {});
+
+  document.getElementById('s-filtered').textContent = total.toLocaleString();
+  document.getElementById('s-peak').textContent     = peak.y || '—';
+
+  mk('c-count', 'bar', {
+    labels,
+    datasets: [{
+      label: 'Tracks',
+      data:  rows.map(r => r.n),
+      backgroundColor: barColors(rows),
+      borderColor: rows.map(r => r.y === selectedYear ? '#fff' : 'transparent'),
+      borderWidth: rows.map(r => r.y === selectedYear ? 2 : 0),
+      borderRadius: 4,
+    }]
+  }, {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor:'#1E1E1E', titleColor:'#fff', bodyColor:'#aaa', borderColor:'#333', borderWidth:1,
+        callbacks: { label: c => `${c.parsed.y.toLocaleString()} tracks — click to explore` }
+      }
+    },
+    scales: {
+      x: { grid:{color:GRID}, ticks:{color:TICK, maxTicksLimit:16} },
+      y: { grid:{color:GRID}, ticks:{color:TICK} }
+    },
+    onClick(evt, elements) {
+      if (!elements.length) { resetYear(); return; }
+      const yr = rows[elements[0].index].y;
+      setSelectedYear(yr, true);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// GENRE DONUT — per selected year, clickable slices
+// ══════════════════════════════════════════════════════════
+function renderGenreChart() {
+  const gArr = PER_YEAR_GENRES[selectedYear] || [];
+  if (selectedYear) document.getElementById('genre-year-label').textContent = selectedYear;
+  renderGenreChartData(gArr);
+}
+
+function renderGenreChartData(gArr) {
+  mk('c-genre', 'doughnut', {
+    labels: gArr.map(g => g.g.toUpperCase()),
+    datasets: [{
+      data: gArr.map(g => g.n),
+      backgroundColor: gArr.map(g => {
+        const c = GENRE_COLORS[g.g] || '#888';
+        return activeGenre === 'all' || g.g === activeGenre ? c : c + '44';
+      }),
+      borderColor: '#181818', borderWidth: 3, hoverOffset: 12
+    }]
+  }, {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+    plugins: {
+      legend: {
+        display: true, position: 'right',
+        labels: { color: '#aaa', font: { size: 11 }, boxWidth: 12, padding: 10 }
+      },
+      tooltip: {
+        backgroundColor:'#1E1E1E', titleColor:'#fff', bodyColor:'#aaa', borderColor:'#333', borderWidth:1,
+        callbacks: { label: c => ` ${c.label}: ${c.parsed.toLocaleString()} — click to filter` }
+      }
+    },
+    onClick(evt, elements) {
+      if (!elements.length) { setActiveGenre('all'); return; }
+      const genre = gArr[elements[0].index].g;
+      setActiveGenre(genre === activeGenre ? 'all' : genre);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// AUDIO FEATURES CHART
+// ══════════════════════════════════════════════════════════
+function renderFeatureChart() {
+  const rows   = YEARLY.filter(r => r.y >= yearStart && r.y <= yearEnd);
+  const labels = rows.map(r => r.y);
+  const feats  = [
+    { k:'dance', c:'#1DB954' }, { k:'energy', c:'#F59B42' },
+    { k:'val',   c:'#B259E8' }, { k:'acous',  c:'#3A9FDB' }
+  ];
+  mk('c-feat', 'line', {
+    labels,
+    datasets: feats.map(f => ({
+      label: f.k,
+      data: rows.map(r => r[f.k]),
+      borderColor: f.c, backgroundColor:'transparent',
+      tension:.4, pointRadius:1.5, pointHoverRadius:5, borderWidth:2.5
+    }))
+  }, {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+    plugins: { legend:{display:false}, tooltip:{mode:'index',intersect:false,
+      backgroundColor:'#1E1E1E',titleColor:'#fff',bodyColor:'#aaa',borderColor:'#333',borderWidth:1} },
+    scales: {
+      x: { grid:{color:GRID}, ticks:{color:TICK, maxTicksLimit:14} },
+      y: { grid:{color:GRID}, ticks:{color:TICK}, min:0, max:1 }
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// RESET — click outside bar → show full 1990-2020 aggregate
+// ══════════════════════════════════════════════════════════
+function resetYear() {
+  selectedYear = null;
+  document.getElementById('s-sel').textContent = '—';
+  document.getElementById('selected-year-label').textContent = '1990–2020';
+  document.getElementById('artist-year-label').textContent   = '1990–2020';
+  document.getElementById('genre-year-label').textContent    = 'All Years';
+
+  // Remove bar highlight
+  if (charts['c-count']) {
+    const rows = getBarData();
+    const maxN = Math.max(...rows.map(r => r.n), 1);
+    charts['c-count'].data.datasets[0].backgroundColor =
+      rows.map(r => `rgba(29,185,84,${0.2 + 0.5 * r.n / maxN})`);
+    charts['c-count'].data.datasets[0].borderColor = rows.map(() => 'transparent');
+    charts['c-count'].data.datasets[0].borderWidth = rows.map(() => 0);
+    charts['c-count'].update('none');
+  }
+
+  // Genre donut → global totals
+  const globalGenres = ['edm','rap','pop','r&b','latin','rock'].map(g => {
+    const total = Object.values(PER_YEAR_GENRES).reduce((s, arr) => {
+      const found = arr.find(x => x.g === g);
+      return s + (found ? found.n : 0);
+    }, 0);
+    return { g, n: total };
+  }).sort((a, b) => b.n - a.n);
+  renderGenreChartData(globalGenres);
+
+  // Song cards + artists → show 2019 (peak year) as default view
+  document.querySelectorAll('.ybtn').forEach(b => b.classList.remove('on'));
+  renderSongs(2019);
+  renderArtists(2019);
+  document.getElementById('section-year-note').textContent = '(showing 2019 — click a bar to pick a year)';
+}
+
+// ══════════════════════════════════════════════════════════
+// SELECTED YEAR — drives songs + artists + genre donut
+// ══════════════════════════════════════════════════════════
+function setSelectedYear(y, scrollTo = false) {
+  selectedYear = y;
+  document.getElementById('s-sel').textContent          = y;
+  document.getElementById('selected-year-label').textContent = y;
+  document.getElementById('artist-year-label').textContent   = y;
+
+  // Sync year browser
+  document.querySelectorAll('.ybtn').forEach(b => b.classList.toggle('on', +b.dataset.year === y));
+  const activeBtn = document.querySelector(`.ybtn[data-year="${y}"]`);
+  if (activeBtn) activeBtn.scrollIntoView({ inline: 'center', behavior: 'smooth' });
+
+  // Sync decade tab
+  const dec = Math.floor(y / 10) * 10;
+  const decBtn = document.querySelector(`.dtab[data-decade="${dec}"]`);
+  if (decBtn && !decBtn.classList.contains('on')) selectDecade(dec, decBtn, false);
+
+  // Re-colour bars
+  if (charts['c-count']) {
+    const rows = getBarData();
+    charts['c-count'].data.datasets[0].backgroundColor = barColors(rows);
+    charts['c-count'].data.datasets[0].borderColor = rows.map(r => r.y === y ? '#fff' : 'transparent');
+    charts['c-count'].data.datasets[0].borderWidth = rows.map(r => r.y === y ? 2 : 0);
+    charts['c-count'].update('none');
+  }
+
+  renderGenreChart();
+  renderSongs(y);
+  renderArtists(y);
+
+  if (scrollTo) {
+    document.querySelector('.section-hd').scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// YEAR BROWSER
+// ══════════════════════════════════════════════════════════
+const top5Years = Object.keys(TOP5).map(Number).sort((a,b) => a-b);
+
+function initDecades() {
+  const decades = [...new Set(top5Years.map(y => Math.floor(y/10)*10))];
+  const wrap = document.getElementById('decade-tabs');
+  decades.forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'dtab'; b.textContent = `${d}s`; b.dataset.decade = d;
+    b.addEventListener('click', () => selectDecade(d, b, true));
+    wrap.appendChild(b);
+  });
+  const def = Math.floor(selectedYear / 10) * 10;
+  const defBtn = wrap.querySelector(`[data-decade="${def}"]`);
+  if (defBtn) selectDecade(def, defBtn, false);
+}
+
+function selectDecade(decade, btn, updateYear) {
+  document.querySelectorAll('.dtab').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  const scroll = document.getElementById('year-scroll');
+  scroll.innerHTML = '';
+  top5Years.filter(y => Math.floor(y/10)*10 === decade).forEach(y => {
+    const b = document.createElement('button');
+    b.className = 'ybtn' + (y === selectedYear ? ' on' : '');
+    b.textContent = y; b.dataset.year = y;
+    b.addEventListener('click', () => setSelectedYear(y, false));
+    scroll.appendChild(b);
+  });
+  if (updateYear) {
+    const first = top5Years.find(y => Math.floor(y/10)*10 === decade);
+    if (first) setSelectedYear(first, false);
+  }
+  const activeBtn = scroll.querySelector('.ybtn.on');
+  if (activeBtn) setTimeout(() => activeBtn.scrollIntoView({ inline:'center', behavior:'smooth' }), 50);
+}
+
+// ══════════════════════════════════════════════════════════
+// SONG CARDS
+// ══════════════════════════════════════════════════════════
+function renderSongs(y) {
+  const songs = TOP5[y] || [];
+  const grid  = document.getElementById('song-grid');
+  grid.innerHTML = '';
+  songs.forEach((s, i) => {
+    const rc = i===0 ? 'gold' : i===1 ? 'silver' : i===2 ? 'bronze' : '';
+    const card = document.createElement('div');
+    card.className = 'song-card'; card.id = `card-${i}`;
+    card.innerHTML = `
+      <div class="rank ${rc}">${i+1}</div>
+      <div class="song-name">${esc(s.n)}</div>
+      <div class="song-artist">${esc(s.a)}</div>
+      <div class="song-meta">
+        <span class="song-dur">⏱ ${fmtDur(s.d)}</span>
+        <div class="pop-bar"><div class="pop-fill" style="width:${s.p}%"></div></div>
+        <span class="pop-val">${s.p}</span>
+      </div>
+      <button class="play-btn" id="btn-${i}" onclick="togglePlay(${i},'${esc2(s.n)}','${esc2(s.a)}')">
+        <span>▶</span> Preview
+      </button>`;
+    grid.appendChild(card);
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// ARTIST CARDS
+// ══════════════════════════════════════════════════════════
+function renderArtists(y) {
+  const artists = PER_YEAR_ARTISTS[y] || [];
+  const grid = document.getElementById('artist-grid');
+  grid.innerHTML = '';
+  const medals = ['🥇','🥈','🥉','4.','5.'];
+  artists.forEach((a, i) => {
+    const card = document.createElement('div');
+    card.className = 'artist-card';
+    card.innerHTML = `
+      <div class="artist-rank">${medals[i]}</div>
+      <div class="artist-info">
+        <div class="name">${esc(a.a)}</div>
+        <div class="cnt">${a.n} tracks in ${y}</div>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// AUDIO PREVIEW (iTunes API)
+// ══════════════════════════════════════════════════════════
+async function fetchPreview(name, artist) {
+  const key = `${name}||${artist}`;
+  if (previewCache[key] !== undefined) return previewCache[key];
+  const clean = name.replace(/\s*[-–(].*?(remaster|remix|version|mono|stereo|single|live|feat|ft\.?)[^)]*\)?/gi,'').trim();
+  const q = encodeURIComponent(`${artist} ${clean}`);
+  try {
+    const res  = await fetch(`https://itunes.apple.com/search?term=${q}&entity=song&limit=5&media=music`);
+    const data = await res.json();
+    const url  = (data.results.find(r => r.previewUrl) || {}).previewUrl || null;
+    previewCache[key] = url;
+    return url;
+  } catch { previewCache[key] = null; return null; }
+}
+
+async function togglePlay(idx, name, artist) {
+  const btn  = document.getElementById(`btn-${idx}`);
+  const card = document.getElementById(`card-${idx}`);
+  if (currentAudio && currentBtn === btn) { stopAudio(); return; }
+  stopAudio();
+  btn.innerHTML = '<span class="loading-dots">Fetching</span>';
+  btn.disabled  = true;
+  const url = await fetchPreview(name, artist);
+  btn.disabled  = false;
+  if (!url) {
+    btn.innerHTML = '<span>✕</span> No preview';
+    btn.style.color = 'var(--muted)';
+    setTimeout(() => { btn.innerHTML='<span>▶</span> Preview'; btn.style.color=''; }, 2500);
+    return;
+  }
+  currentAudio = new Audio(url); currentAudio.volume = 0.8;
+  currentAudio.play(); currentBtn = btn;
+  btn.innerHTML = '<span>■</span> Stop'; btn.classList.add('active');
+  card.classList.add('playing');
+  document.getElementById('np-name').textContent   = name;
+  document.getElementById('np-artist').textContent = artist;
+  document.getElementById('now-playing').classList.add('visible');
+  currentAudio.onended = () => stopAudio();
+}
+
+function stopAudio() {
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  if (currentBtn)   { currentBtn.innerHTML='<span>▶</span> Preview'; currentBtn.classList.remove('active'); currentBtn=null; }
+  document.querySelectorAll('.song-card').forEach(c => c.classList.remove('playing'));
+  document.getElementById('now-playing').classList.remove('visible');
+}
+
+// ══════════════════════════════════════════════════════════
+// BOOT
+// ══════════════════════════════════════════════════════════
+initGenres();
+initSliders();       // triggers renderBarChart + renderFeatureChart
+initDecades();
+renderGenreChart();
+renderSongs(selectedYear);
+renderArtists(selectedYear);
+</script>
+</body>
+</html>
